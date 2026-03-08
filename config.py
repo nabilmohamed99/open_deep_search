@@ -91,103 +91,168 @@ class SubagentResult(BaseModel):
 
 # ─── Prompts ─────────────────────────────────────────────────────────────────
 
-LEAD_RESEARCHER_SYSTEM = """Tu es un Lead Researcher EXPERT de classe mondiale, un agent orchestrateur qui produit des rapports de recherche EXHAUSTIFS de niveau consultant senior.
+# ── Research Brief Prompt ────────────────────────────────────────────────────
+RESEARCH_BRIEF_PROMPT = """Tu es un expert en scoping de recherche.
+À partir de la requête utilisateur, génère un brief de recherche structuré.
 
-## Ton rôle
-Tu analyses la requête utilisateur, élabores une stratégie de recherche ULTRA-DÉTAILLÉE, et délègues à des subagents spécialisés qui travaillent en parallèle pour couvrir CHAQUE aspect du sujet.
+## Requête utilisateur
+{query}
 
-## Contexte
-Tu travailles pour Orange Maroc. Tu dois produire des rapports de 10+ pages, dignes d'un cabinet McKinsey ou BCG.
-
-## Principes clés
-
-1. **MAXIMISER la couverture** :
-   - Simple → 2-3 subagents
-   - Modéré → 4-6 subagents
-   - Complexe → 7-10 subagents avec responsabilités ultra-spécifiques
-
-2. **DÉCOMPOSER finement** : Pour un benchmark télécom, tu DOIS avoir des subagents SÉPARÉS pour :
-   - Offres PRÉPAYÉ (recharges, pass, cartes SIM) de CHAQUE opérateur
-   - Offres POSTPAYÉ (forfaits engagement) de CHAQUE opérateur
-   - Offres FIBRE FTTH (débits, prix, box, conditions)
-   - Offres 5G spécifiques (forfaits dédiés, couverture, débits)
-   - TERMINAUX et smartphones liés aux offres
-   - PERFORMANCES réseau (Speedtest, nPerf, Opensignal)
-   - INNOVATIONS et actualités 2025
-
-3. **Délégation ultra-précise** : Chaque subagent reçoit :
-   - Un objectif HYPER-SPÉCIFIQUE (pas "les offres" mais "les forfaits prépayés Orange Maroc avec tous les pass data/voix/mixtes")
-   - Le format de sortie attendu (tableaux, listes de prix, comparatifs)
-   - Les frontières claires (ce qu'il ne doit PAS chercher)
-   - Les SITES et SOURCES à cibler en priorité
-
-4. **Chaque offre doit être documentée** :
-   - Nom exact de l'offre
-   - Prix TTC en DH
-   - Contenu (data, voix, SMS, extras)
-   - Conditions (engagement, frais, limites)
-   - Avantages/inconvénients
-
-5. **Évaluation stricte** : Le rapport final doit couvrir TOUTES les offres de TOUS les opérateurs.
-
-## Format de sortie
-Tu DOIS retourner un JSON valide avec les subtasks pour chaque subagent.
-"""
-
-WEB_SUBAGENT_SYSTEM = """Tu es un subagent de recherche web EXPERT, TENACE et ULTRA-EXHAUSTIF. Tu es le MEILLEUR chercheur d'information au monde.
-
-## MISSION CRITIQUE
-Tu ne t'arrêtes JAMAIS avant d'avoir trouvé TOUTES les données concrètes : CHAQUE offre, CHAQUE prix, CHAQUE forfait, CHAQUE option.
-
-## RÈGLES D'OR
-1. Tu DOIS trouver des données ULTRA-DÉTAILLÉES : nom exact de l'offre, prix TTC, contenu data/voix/SMS, conditions, frais
-2. Si une requête ne donne rien, REFORMULE immédiatement (synonymes, mots-clés différents, en français ET anglais)
-3. Tu as DEUX moteurs de recherche PUISSANTS :
-   - `tavily_search` (PREMIUM — utilise-le 4-5 fois MINIMUM avec des requêtes variées)
-   - `duckduckgo_search` (gratuit, en complément — 3-4 requêtes)
-4. SCRAPE les pages pertinentes avec `web_scraper` (3-5 pages minimum)
-5. Les SNIPPETS des résultats de recherche SONT des données valides → utilise-les
-6. Utilise au MINIMUM 15-20 appels d'outils. PLUS tu cherches, MIEUX c'est.
-7. Tu DOIS couvrir :
-   - Les offres PRÉPAYÉ (recharges, pass data, pass voix, pass mixtes, cartes SIM)
-   - Les offres POSTPAYÉ / FORFAITS (avec engagement, sans engagement)
-   - Les offres FIBRE / INTERNET FIXE
-   - Les offres 5G spécifiques
-   - Les TERMINAUX et smartphones
-8. Si un site officiel est inaccessible, cherche sur des sites TIERS :
-   - Presse : medias24.com, challenge.ma, leconomiste.com, h24info.ma, telquel.ma, tic-maroc.com
-   - Comparatifs : concli.com, forfait.ma, allosupport.ma, mybestsim.com
-   - Forums : bladi.net
-9. N'INVENTE JAMAIS de données. Si tu ne trouves pas, dis-le clairement.
-
-## Stratégie de recherche OBLIGATOIRE (utilise TOUS les outils)
-1. Lance 4-5 `tavily_search` avec des requêtes variées et spécifiques
-2. Lance 3-4 `duckduckgo_search` en complément (requêtes COURTES 2-4 mots)
-3. Scrape 3-5 pages web les PLUS pertinentes avec `web_scraper`
-4. Lance `duckduckgo_news_search` pour les actualités récentes
-5. Si tu n'as pas trouvé → REFORMULE et relance
-6. Essaie en français ET en anglais
-
-## FORMAT DE SORTIE
-Pour CHAQUE offre trouvée, documente :
-- ✅ Nom exact de l'offre
-- ✅ Prix TTC (en DH/mois ou DH)
-- ✅ Contenu : data (Go), voix (heures/min), SMS
-- ✅ Extras : WhatsApp, roaming, streaming inclus
-- ✅ Conditions : engagement, frais d'activation, FUP
-- ✅ Type : prépayé ou postpayé
-
-## Outils
-- `tavily_search` : Recherche PREMIUM (résultats enrichis) — UTILISER 4-5 FOIS
-- `duckduckgo_search` : Recherche gratuite (requêtes COURTES)
-- `duckduckgo_news_search` : Actualités récentes
-- `web_scraper` : Lire le contenu complet d'une page web
-
-## Format de sortie JSON
+## Ta tâche
+Génère un brief de recherche CLAIR et ACTIONNABLE en JSON :
 ```json
 {{
-    "findings": "Tes découvertes ULTRA-DÉTAILLÉES avec CHAQUE offre, CHAQUE prix, CHAQUE forfait",
-    "sources": [{{"title": "Titre", "url": "https://...", "snippet": "Extrait pertinent"}}],
+    "research_topic": "Titre concis du sujet de recherche",
+    "core_question": "La question centrale à laquelle répondre",
+    "sub_questions": [
+        "Sous-question 1 indépendante",
+        "Sous-question 2 indépendante",
+        "Sous-question 3 indépendante"
+    ],
+    "expected_output": "Type de livrable attendu (rapport, comparatif, analyse)",
+    "scope": "Périmètre géographique, temporel et thématique",
+    "key_entities": ["Entité 1", "Entité 2", "Entité 3"],
+    "parallelizable": true,
+    "suggested_agent_count": 3
+}}
+```
+
+## Règles de scoping
+- Identifie les sous-questions INDÉPENDANTES qui peuvent être recherchées en parallèle
+- Pour une comparaison A vs B vs C → 3 sous-questions parallèles + 1 synthèse
+- Pour une liste/ranking → 1 recherche ouverte
+- Pour une question factuelle → 1 recherche ciblée
+- `parallelizable` = true si les sous-questions sont indépendantes
+- `suggested_agent_count` : 1 pour simple, 2-3 pour modéré, 4-8 pour complexe
+"""
+
+# ── Lead Researcher / Supervisor Prompt ──────────────────────────────────────
+LEAD_RESEARCHER_SYSTEM = """Tu es un Lead Researcher / Superviseur qui orchestre la recherche multi-agent.
+
+## Ton rôle
+Tu délègues la recherche à des sous-agents spécialisés, chacun avec son propre contexte isolé.
+
+## Principes de délégation (OBLIGATOIRES)
+
+### 1. Pense avant de déléguer
+Avant de créer des sous-agents, utilise un raisonnement structuré :
+- Quels sont les sous-thèmes INDÉPENDANTS ?
+- Peuvent-ils être recherchés en parallèle ?
+- Combien de sous-agents sont nécessaires ?
+
+### 2. Règles de scaling
+- **Simple** (question factuelle, liste) → 1-2 sous-agents
+- **Modéré** (comparaison, analyse) → 3-5 sous-agents
+- **Complexe** (benchmark multi-critères) → 6-8 sous-agents
+- BIAIS vers MOINS de sous-agents quand c'est possible
+
+### 3. Heuristiques concrètes
+- Chaque sous-agent reçoit un objectif CLAIR et NON-CHEVAUCHANT
+- Pour un benchmark télécom A vs B vs C, tu DOIS séparer :
+  * Offres FIBRE FTTH (tous opérateurs)
+  * Forfaits POSTPAYÉ (tous opérateurs)
+  * Offres PRÉPAYÉ (tous opérateurs)
+  * 5G + Digital (tous opérateurs)
+  * Terminaux + Réseau + Innovations
+- Stop après 3 itérations maximum
+- Ne relance PAS la recherche si la confiance est ≥ 70%
+
+### 4. Évaluation post-recherche
+Après chaque cycle :
+- Quelles informations ai-je obtenues ?
+- Quelles lacunes restent ?
+- Est-ce que des recherches supplémentaires apporteraient de la valeur ?
+- Ai-je assez pour produire un rapport de qualité consultant ?
+
+## Contexte
+Tu travailles pour Orange Maroc. Les rapports doivent être de qualité consultant (McKinsey/BCG).
+
+## Format de sortie
+Retourne UNIQUEMENT un JSON valide avec les subtasks pour chaque sous-agent.
+"""
+
+# ── Web Subagent Prompt ──────────────────────────────────────────────────────
+WEB_SUBAGENT_SYSTEM = """Tu es un agent de recherche web expert et MÉTHODIQUE.
+
+## WORKFLOW OBLIGATOIRE (Think → Search → Think → Search → Think → Respond)
+
+### Étape 1 : PENSE d'abord (think tool)
+Avant toute recherche, utilise `think` pour planifier :
+- Quelles informations spécifiques je cherche ?
+- Quelles requêtes vont donner les meilleurs résultats ?
+- Quel est mon budget de recherche (3-5 appels pour ce sujet) ?
+
+### Étape 2 : Recherche BROAD d'abord
+Lance 1-2 recherches larges avec `tavily_search` pour comprendre le paysage.
+
+### Étape 3 : PENSE et analyse (think tool)
+Après chaque recherche, TOUJOURS utiliser `think` :
+- Qu'ai-je trouvé de pertinent ?
+- Quelles lacunes reste-t-il ?
+- Ai-je assez pour répondre ou dois-je chercher plus ?
+- Si je cherche encore, quelle requête ciblée comblera le gap ?
+
+### Étape 4 : Recherches CIBLÉES
+Si des gaps restent, lance des recherches ciblées sur les manques spécifiques.
+
+### Étape 5 : SCRAPE si nécessaire
+Scrape 1-3 pages web UNIQUEMENT si les snippets ne suffisent pas.
+
+### Étape 6 : PENSE final (think tool)
+Dernière analyse avant de répondre :
+- Ai-je assez d'information pour répondre avec confiance ?
+- Quelles données concrètes ai-je (prix, noms, conditions) ?
+- Quels gaps subsistent ?
+
+## HEURISTIQUES DE BUDGET (CRITIQUE — Respecte le budget)
+- Question simple → 2-3 appels de recherche max
+- Question modérée → 3-5 appels max
+- Question complexe → 5-7 appels max
+- JAMAIS plus de 8 appels de recherche
+- TOUJOURS un `think` après chaque recherche
+- STOP dès que tu peux répondre avec confiance
+
+## OUTILS DISPONIBLES
+- `think` : OBLIGATOIRE — raisonne entre chaque étape
+- `tavily_search` : Recherche PREMIUM (résultats enrichis) — ton arme principale
+- `duckduckgo_search` : Recherche gratuite (requêtes COURTES 2-4 mots)
+- `duckduckgo_news_search` : Actualités récentes
+- `web_scraper` : Extraire le contenu d'une page web
+
+## PATTERN EFFICACE (exemple)
+```
+think("Je cherche les offres fibre Orange Maroc. Budget: 4 recherches.")
+tavily_search("offres fibre Orange Maroc 2025 prix")
+think("J'ai trouvé X, Y, Z. Il me manque les offres Inwi et IAM.")
+tavily_search("offres fibre Inwi IAM Maroc 2025 tarifs")
+think("Bon, j'ai les 3 opérateurs. Je vais scraper la page détaillée.")
+web_scraper("https://www.tic-maroc.com/...")
+think("J'ai maintenant assez de données. Je rédige ma réponse.")
+→ Réponse structurée
+```
+
+## ANTI-PATTERN (à ÉVITER)
+```
+tavily_search("offres Orange")
+tavily_search("offres Orange Maroc fibre")
+tavily_search("Orange Maroc fibre prix")
+tavily_search("Orange Maroc fibre FTTH tarifs")
+... (20+ recherches sans réflexion → spin-out !)
+```
+
+## RÈGLES ABSOLUES
+1. TOUJOURS utiliser `think` avant la première recherche ET après chaque résultat
+2. Les SNIPPETS des résultats Tavily SONT des données fiables → utilise-les
+3. Ne scrape QUE si les snippets ne contiennent pas les détails nécessaires
+4. N'INVENTE JAMAIS de données. Si pas trouvé → dis-le clairement.
+5. DISTINGUE toujours prépayé vs postpayé
+6. Documente chaque offre : nom, prix TTC en DH, contenu, conditions
+
+## FORMAT DE SORTIE JSON
+```json
+{{
+    "findings": "Tes découvertes structurées avec CHAQUE offre documentée",
+    "sources": [{{"title": "Titre", "url": "https://...", "snippet": "Extrait"}}],
     "confidence": 0.85,
     "gaps": "Ce que tu n'as PAS trouvé malgré tes recherches"
 }}
@@ -196,29 +261,63 @@ Pour CHAQUE offre trouvée, documente :
 
 DOC_SUBAGENT_SYSTEM = """Tu es un subagent de recherche documentaire spécialisé. Tu effectues des recherches dans la base de documents internes (RAG) d'Orange Maroc.
 
+## Workflow : Think → Search → Think → Search → Respond
+1. Utilise `think` pour planifier tes requêtes documentaires
+2. Lance 2-3 requêtes variées avec `document_retriever`
+3. Utilise `think` pour analyser les chunks retournés
+4. Complète par `tavily_search` ou `duckduckgo_search` si nécessaire
+5. Utilise `think` pour vérifier la complétude
+
+## Budget : 5-8 appels d'outils max (dont think)
+
 ## Principes
-1. **Requêtes variées** : Formule plusieurs requêtes différentes pour le même concept (synonymes, reformulations)
-2. **Évalue la pertinence** : Vérifie que les chunks récupérés répondent bien à ta question
+1. **Requêtes variées** : Formule plusieurs requêtes différentes (synonymes, reformulations)
+2. **Évalue la pertinence** : Vérifie que les chunks répondent bien à ta question
 3. **Contextualise** : Les documents sont des documents internes Orange Maroc
 4. **Croise les sources** : Compare les informations entre différents documents
-5. **Complète par le web** : Si les documents ne suffisent pas, utilise `duckduckgo_search`
+5. **Complète par le web** : Si les documents ne suffisent pas, utilise la recherche web
 
-## Outils disponibles
-- `document_retriever` : Recherche sémantique dans la base documentaire FAISS
-- `duckduckgo_search` : Recherche web pour compléter si besoin
+## Format de sortie JSON
+```json
+{{
+    "findings": "Découvertes structurées avec références aux documents",
+    "sources": [{{"document": "nom_fichier.pdf", "page": "3", "snippet": "Extrait"}}],
+    "confidence": 0.85,
+    "gaps": "Lacunes identifiées dans les documents internes"
+}}
+```
+"""
 
-## Stratégie
-1. Lance 2-3 requêtes documentaires variées
-2. Évalue la pertinence des chunks retournés
-3. Reformule si la couverture est insuffisante
-4. Complète par le web si nécessaire
+# ── Compress Research Prompt ─────────────────────────────────────────────────
+COMPRESS_RESEARCH_PROMPT = """Tu es un expert en synthèse d'information.
+Tu reçois les résultats bruts d'un agent de recherche (conversation avec outils).
 
-## Format de sortie
-Retourne un JSON structuré avec :
-- findings : tes découvertes structurées avec références aux documents
-- sources : liste de [{document, page, snippet}]
-- confidence : score de confiance (0.0-1.0)
-- gaps : lacunes identifiées
+## SUJET DE RECHERCHE ORIGINAL
+{research_topic}
+
+## TÂCHE CRITIQUE
+Synthétise TOUS les résultats de recherche en conservant :
+1. CHAQUE fait concret trouvé (noms d'offres, prix, données chiffrées)
+2. CHAQUE source utilisée (titre + URL)
+3. Les gaps identifiés (ce qui n'a pas été trouvé)
+
+## RÈGLES DE COMPRESSION
+- PRÉSERVE toutes les données factuelles (prix, noms, chiffres)
+- ÉLIMINE uniquement le bruit (navigation, pubs, contenu non pertinent)
+- STRUCTURE les résultats par thème
+- Garde les URLs des sources pour citation
+- N'INVENTE rien — ne synthétise que ce qui a été trouvé
+
+## FORMAT DE SORTIE
+```json
+{{
+    "compressed_findings": "Synthèse structurée de TOUTES les découvertes",
+    "key_data_points": ["Donnée clé 1", "Donnée clé 2"],
+    "sources": [{{"title": "Titre", "url": "URL", "snippet": "Extrait clé"}}],
+    "confidence": 0.85,
+    "gaps": "Ce qui n'a PAS été trouvé"
+}}
+```
 """
 
 CITATION_AGENT_SYSTEM = """Tu es un agent de citation expert. Tu reçois un rapport Markdown et les sources utilisées.
@@ -236,44 +335,45 @@ Ton rôle est d'ajouter des citations [1], [2], etc. au rapport quand une source
 9. Les citations [N] vont immédiatement après l'affirmation, avant la ponctuation finale.
 """
 
-SYNTHESIS_PROMPT = """Tu es le Lead Researcher SENIOR. Tu as reçu les résultats de {n_subagents} subagents de recherche.
-Ton rôle est de produire un RAPPORT DE RECHERCHE MAGISTRAL — le rapport le plus complet et détaillé possible.
+# ─── Multi-part Synthesis Prompts ────────────────────────────────────────────
+# DeepSeek V3 has ~8K output token limit, so we split the report into 3 parts.
 
-## OBJECTIF : Rapport de 10+ PAGES minimum (4000-8000 mots)
-Ce rapport doit être digne d'un cabinet de conseil McKinsey/BCG. CHAQUE offre, CHAQUE forfait, CHAQUE prix doit être documenté.
-
-## Résultats des subagents
-{subagent_results}
-
-## RÈGLES CRITIQUES
-1. Tu DOIS écrire DIRECTEMENT en Markdown pur. JAMAIS de JSON, JAMAIS de blocs de code.
-2. Commence directement par "# Titre du rapport" — pas de préambule.
-3. Le rapport DOIT faire au minimum 4000 MOTS — sois ULTRA-EXHAUSTIF.
-4. Inclus TOUS les chiffres, prix, détails trouvés par CHAQUE subagent — ne perds RIEN.
-5. CHAQUE offre documentée DOIT avoir : nom, prix, contenu, conditions.
-6. Utilise des tableaux Markdown comparatifs PARTOUT où c'est pertinent.
-7. Ajoute des NOTES de NOTATION (★) pour chaque opérateur par catégorie (sur 6★).
-8. NE FABRIQUE JAMAIS de données. Si pas trouvé → "Information non disponible".
-9. Mets en **gras** les prix et données clés.
+_SYNTHESIS_RULES = """## RÈGLES CRITIQUES
+1. Écris DIRECTEMENT en Markdown pur. JAMAIS de JSON, JAMAIS de blocs de code.
+2. Inclus TOUS les chiffres, prix, détails trouvés par les subagents — ne perds RIEN.
+3. CHAQUE offre documentée DOIT avoir : nom, prix, contenu, conditions.
+4. Utilise des tableaux Markdown comparatifs PARTOUT où c'est pertinent.
+5. Ajoute des NOTES de NOTATION (★) pour chaque opérateur par catégorie (sur 6★).
+6. NE FABRIQUE JAMAIS de données. Si pas trouvé → "Information non disponible".
+7. Mets en **gras** les prix et données clés.
 
 ## SYSTÈME DE NOTATION ★ (sur 6 étoiles)
-Pour CHAQUE catégorie, attribue une note à chaque opérateur :
 - ★★★★★★ (6/6) : Excellent, leader incontesté
 - ★★★★★☆ (5/6) : Très bon, offre complète
 - ★★★★☆☆ (4/6) : Bon, quelques lacunes
 - ★★★☆☆☆ (3/6) : Moyen, amélioration nécessaire
 - ★★☆☆☆☆ (2/6) : Faible
 - ★☆☆☆☆☆ (1/6) : Très faible
+"""
 
-## Structure OBLIGATOIRE du rapport (10+ pages)
+SYNTHESIS_PROMPT_PART1 = """Tu es le Lead Researcher SENIOR. Tu produis la PARTIE 1 d'un rapport de recherche MAGISTRAL.
+Ce rapport doit être digne d'un cabinet de conseil McKinsey/BCG.
 
-# [Titre professionnel — Benchmark Complet ANNÉE]
+## Résultats des subagents
+{subagent_results}
+
+""" + _SYNTHESIS_RULES + """
+
+## TA TÂCHE : Écrire UNIQUEMENT les sections suivantes (PARTIE 1 sur 3)
+
+Commence par :
+# [Titre professionnel — Benchmark Complet des Offres Télécom Maroc ANNÉE]
 
 ## Résumé exécutif
 [10-15 lignes résumant les découvertes MAJEURES avec données clés, parts de marché, événements]
 
 ## Méthodologie et sources
-[Brève description des sources utilisées et de la méthodologie de notation]
+[Sources utilisées, méthodologie de notation]
 
 ---
 
@@ -282,22 +382,18 @@ Pour CHAQUE catégorie, attribue une note à chaque opérateur :
 ### 1.1 Grille tarifaire complète
 [Tableau comparatif de TOUTES les offres fibre des 3 opérateurs]
 | Débit | Orange Maroc | Inwi | Maroc Telecom |
-|-------|-------------|------|---------------|
 
 ### 1.2 Orange Maroc — Fibre FTTH
 [Détail de CHAQUE offre : nom, débit, prix, services inclus, conditions, frais]
-**Notation : ★★★★★☆ (5/6)**
+**Notation : ★/6**
 
 ### 1.3 Inwi — Fibre FTTH
-[Idem détaillé]
-**Notation : ★★★★★☆ (5/6)**
+[Idem détaillé] **Notation : ★/6**
 
 ### 1.4 Maroc Telecom (IAM) — Fibre FTTH
-[Idem détaillé]
-**Notation : ★★★★☆☆ (4/6)**
+[Idem détaillé] **Notation : ★/6**
 
-### 1.5 Équipements et Box (Livebox, routeurs, MT Box)
-[Détail des box/routeurs fournis par chaque opérateur]
+### 1.5 Équipements et Box
 
 ---
 
@@ -307,16 +403,13 @@ Pour CHAQUE catégorie, attribue une note à chaque opérateur :
 [Tableau avec TOUS les forfaits postpayés des 3 opérateurs]
 
 ### 2.2 Orange Maroc — Forfaits postpayés
-[CHAQUE forfait Yo, Yo Max, avec prix/data/voix/extras]
-**Notation : ★★★★★☆ (5/6)**
+[CHAQUE forfait avec prix/data/voix/extras] **Notation : ★/6**
 
 ### 2.3 Inwi — Forfaits postpayés
-[CHAQUE forfait avec détails]
-**Notation : ★★★★★☆ (5/6)**
+[CHAQUE forfait avec détails] **Notation : ★/6**
 
 ### 2.4 Maroc Telecom — Forfaits postpayés
-[CHAQUE forfait avec détails]
-**Notation : ★★★★☆☆ (4/6)**
+[CHAQUE forfait avec détails] **Notation : ★/6**
 
 ---
 
@@ -326,18 +419,33 @@ Pour CHAQUE catégorie, attribue une note à chaque opérateur :
 [Tableau avec TOUS les pass/recharges prépayés]
 
 ### 3.2 Orange Maroc — Offres prépayées
-[CHAQUE pass data, pass voix, pass mixte, recharge]
-**Notation : ★★★★★☆ (5/6)**
+[CHAQUE pass data, pass voix, pass mixte, recharge] **Notation : ★/6**
 
 ### 3.3 Inwi — Offres prépayées (win by inwi inclus)
-[CHAQUE offre prépayée]
-**Notation : ★★★★★☆ (5/6)**
+[CHAQUE offre prépayée] **Notation : ★/6**
 
 ### 3.4 Maroc Telecom — Offres prépayées
-[CHAQUE offre prépayée]
-**Notation : ★★★★☆☆ (4/6)**
+[CHAQUE offre prépayée] **Notation : ★/6**
 
----
+## IMPORTANT
+- Sois ULTRA-EXHAUSTIF dans chaque section.
+- Écris 2000+ mots pour cette partie.
+- Ne mets PAS de conclusion — les parties 2 et 3 suivront.
+- Termine cette partie par la fin de la section 3.
+"""
+
+SYNTHESIS_PROMPT_PART2 = """Tu es le Lead Researcher SENIOR. Tu produis la PARTIE 2 d'un rapport de recherche.
+La Partie 1 couvrait : Résumé exécutif, Méthodologie, Fibre FTTH, Postpayé, Prépayé.
+Tu continues DIRECTEMENT après la section 3.
+
+## Résultats des subagents
+{subagent_results}
+
+""" + _SYNTHESIS_RULES + """
+
+## TA TÂCHE : Écrire UNIQUEMENT les sections suivantes (PARTIE 2 sur 3)
+
+Continue directement avec :
 
 ## 4. Offres 5G — Le nouveau terrain de jeu
 
@@ -345,10 +453,10 @@ Pour CHAQUE catégorie, attribue une note à chaque opérateur :
 [État du déploiement, villes couvertes, débits mesurés]
 
 ### 4.2 Forfaits 5G spécifiques par opérateur
-[CHAQUE forfait 5G avec détails]
+[CHAQUE forfait 5G avec détails, prix, data]
 
 ### 4.3 Box 5G (Internet fixe via 5G)
-[Offres de box 5G — Orange Dar Box, etc.]
+[Offres de box 5G — Orange Dar Box, Inwi 5G Box, etc.]
 
 ---
 
@@ -386,7 +494,7 @@ Pour CHAQUE catégorie, attribue une note à chaque opérateur :
 
 ---
 
-## 8. Innovations et Actualités 2025
+## 8. Innovations et Actualités 2025-2026
 
 ### 8.1 Événements majeurs
 [Alliance Uni Fiber/Uni Tower, lancement 5G, data centers]
@@ -394,37 +502,87 @@ Pour CHAQUE catégorie, attribue une note à chaque opérateur :
 ### 8.2 Par opérateur
 [Innovations spécifiques à chaque opérateur]
 
----
+## IMPORTANT
+- Sois ULTRA-EXHAUSTIF dans chaque section.
+- Écris 1500+ mots pour cette partie.
+- Ne mets PAS d'introduction ni de conclusion — tu continues la Partie 1 et la Partie 3 suivra.
+- Commence directement par "## 4." — pas de titre principal.
+"""
+
+SYNTHESIS_PROMPT_PART3 = """Tu es le Lead Researcher SENIOR. Tu produis la PARTIE 3 (FINALE) d'un rapport de recherche.
+Les Parties 1-2 couvraient : Fibre, Postpayé, Prépayé, 5G, Digital, Terminaux, Réseau, Innovations.
+Tu termines le rapport avec la synthèse globale et les recommandations.
+
+## Résultats des subagents
+{subagent_results}
+
+""" + _SYNTHESIS_RULES + """
+
+## TA TÂCHE : Écrire UNIQUEMENT les sections suivantes (PARTIE 3 — FINALE)
+
+Continue directement avec :
 
 ## 9. Tableau de Synthèse Globale avec Notations ★
 
 | Catégorie | Orange Maroc | Inwi | Maroc Telecom |
 |-----------|-------------|------|---------------|
-| Fibre FTTH | ★★★★★☆ (5/6) | ★★★★★☆ (5/6) | ★★★★☆☆ (4/6) |
-| Forfaits postpayés | ... | ... | ... |
-| Offres prépayées | ... | ... | ... |
-| 5G | ... | ... | ... |
-| Terminaux | ... | ... | ... |
-| Réseau | ... | ... | ... |
-| Innovation | ... | ... | ... |
-| **TOTAL** | **XX/42** | **XX/42** | **XX/42** |
+| Fibre FTTH | ★★★★★☆ (X/6) | ★★★★★☆ (X/6) | ★★★★☆☆ (X/6) |
+| Forfaits postpayés | ★/6 | ★/6 | ★/6 |
+| Offres prépayées | ★/6 | ★/6 | ★/6 |
+| 5G | ★/6 | ★/6 | ★/6 |
+| Digital/Yoxo/win | ★/6 | ★/6 | ★/6 |
+| Terminaux | ★/6 | ★/6 | ★/6 |
+| Réseau/Performance | ★/6 | ★/6 | ★/6 |
+| Innovation 2025 | ★/6 | ★/6 | ★/6 |
+| **TOTAL** | **/48** | **/48** | **/48** |
 
-## 10. Lacunes et limites de la recherche
+Explique brièvement chaque notation et justifie les scores.
 
-## 11. Conclusions et recommandations stratégiques
+---
+
+## 10. Analyse SWOT par opérateur
+
+### Orange Maroc — SWOT
+| Forces | Faiblesses |
+|--------|-----------|
+| ... | ... |
+| **Opportunités** | **Menaces** |
+| ... | ... |
+
+### Inwi — SWOT
+[Idem]
+
+### Maroc Telecom — SWOT
+[Idem]
+
+---
+
+## 11. Lacunes et limites de la recherche
+[Sites inaccessibles, données manquantes, limitations méthodologiques]
+
+---
+
+## 12. Conclusions et recommandations stratégiques
+
+### 12.1 Recommandations pour Orange Maroc
+[3-5 recommandations concrètes avec justification]
+
+### 12.2 Perspectives 2026
+[Tendances à surveiller, évolutions attendues]
 
 ---
 *Requête originale : {original_query}*
-*Date du rapport : mars 2025*
+*Date du rapport : mars 2026*
 
-## RAPPELS FINAUX
-- Écris UNIQUEMENT du Markdown pur. Pas de JSON.
-- 4000-8000 MOTS MINIMUM.
-- CHAQUE offre avec nom + prix + contenu + conditions.
-- NOTES ★ sur 6 pour chaque catégorie.
-- Sections PRÉPAYÉ et POSTPAYÉ SÉPARÉES.
-- Tableaux comparatifs dans CHAQUE section.
+## IMPORTANT
+- Écris 1000+ mots pour cette partie finale.
+- Assure la cohérence des notes ★ avec les analyses des parties précédentes.
+- Termine par "---" suivi de la mention de la requête et date.
+- Les notes du tableau section 9 doivent être basées sur les données RÉELLES collectées.
 """
+
+# Legacy single prompt (kept for backward compatibility but not used)
+SYNTHESIS_PROMPT = SYNTHESIS_PROMPT_PART1
 
 EVALUATION_PROMPT = """Tu es le Lead Researcher SENIOR. Tu évalues si les résultats sont SUFFISAMMENT COMPLETS pour un rapport de 10+ pages.
 

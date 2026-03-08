@@ -1,8 +1,8 @@
 """
-Document Research Subagent — uses the FAISS vectorstore retriever
-to find information in internal Orange Maroc documents.
+Document Research Subagent — uses FAISS vectorstore + think_tool pattern.
 
-Can also fall back to web search if document coverage is insufficient.
+Follows the Think → Search → Think → Search → Respond workflow.
+Each subagent gets its own isolated context window.
 """
 
 from __future__ import annotations
@@ -15,10 +15,7 @@ from tools import DOC_TOOLS
 
 def create_doc_subagent(task_objective: str, search_queries: list[str]) -> dict:
     """
-    Create and run a document research subagent.
-
-    The subagent searches the FAISS vectorstore for relevant chunks
-    from internal documents, and can complement with web search.
+    Create and run a document research subagent with Think → Search pattern.
 
     Args:
         task_objective: What this subagent should research in the documents.
@@ -45,28 +42,31 @@ def create_doc_subagent(task_objective: str, search_queries: list[str]) -> dict:
 ## Requêtes de recherche suggérées
 {chr(10).join(f'- {q}' for q in search_queries)}
 
-## Instructions
-1. Commence par chercher dans les documents internes avec `document_retriever`
-2. Utilise des requêtes VARIÉES : synonymes, reformulations, termes connexes
-3. Pour chaque requête, examine attentivement les chunks retournés
-4. Si les documents internes ne couvrent pas suffisamment le sujet, utilise `duckduckgo_search` pour compléter
-5. Maximum {MAX_TOOL_CALLS_PER_SUBAGENT} appels d'outils
+## WORKFLOW (Think → Search → Think → Respond)
 
-## Stratégie de requêtes documentaires
+### 1. PENSE d'abord (think tool)
+Utilise `think` pour planifier tes requêtes. Budget : 5-8 appels total.
+
+### 2. Recherche documentaire
+Lance 2-3 requêtes variées avec `document_retriever` :
 - Requête 1 : termes directs de l'objectif
 - Requête 2 : synonymes et termes connexes
-- Requête 3 : concepts plus larges englobant le sujet
-- Exemple : pour "automatisation service client"
-  → "automatisation service client"
-  → "chatbot support technique"
-  → "IA relation client digital"
+- Requête 3 : concepts plus larges
 
-## Format de sortie
-Termine en fournissant tes résultats sous cette forme JSON :
+### 3. PENSE et analyse (think tool)
+Après chaque recherche, analyse les chunks retournés.
+
+### 4. Complète par le web si nécessaire
+Si les documents ne suffisent pas → `tavily_search` ou `duckduckgo_search`
+
+### 5. PENSE final (think tool)
+Vérifie la complétude avant de répondre.
+
+## Format de sortie JSON
 ```json
 {{
-    "findings": "Tes découvertes structurées avec références aux documents",
-    "sources": [{{"document": "nom_fichier.pdf", "page": "3", "snippet": "Extrait pertinent"}}],
+    "findings": "Découvertes structurées avec références aux documents",
+    "sources": [{{"document": "nom_fichier.pdf", "page": "3", "snippet": "Extrait"}}],
     "confidence": 0.85,
     "gaps": "Ce qui manque dans les documents internes"
 }}

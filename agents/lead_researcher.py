@@ -7,9 +7,13 @@ Architecture: proper LangGraph StateGraph with:
   • Send() for dynamic fan-out to parallel subagents
   • Command() for graph-internal routing decisions
   • Conditional edges for the evaluate→loop/synthesize decision
+  • Think tool pattern for explicit reasoning
+  • Research compression to manage context window
+  • Research brief for scoped planning
 
 Flow:
-  START → plan_research
+  START → write_research_brief
+        → plan_research
         → fan_out_subagents  (uses Send to spawn N parallel workers)
         → collect_results    (reducer merges all worker outputs)
         → evaluate_results
@@ -33,7 +37,10 @@ from config import (
     LEAD_MODEL,
     SUBAGENT_MODEL,
     LEAD_RESEARCHER_SYSTEM,
-    SYNTHESIS_PROMPT,
+    RESEARCH_BRIEF_PROMPT,
+    SYNTHESIS_PROMPT_PART1,
+    SYNTHESIS_PROMPT_PART2,
+    SYNTHESIS_PROMPT_PART3,
     EVALUATION_PROMPT,
     MAX_SUBAGENTS,
     MAX_RESEARCH_LOOPS,
@@ -92,6 +99,9 @@ class ResearchState(TypedDict, total=False):
     # ── inputs (set once at invocation) ───────────────────────────────────
     query: str
 
+    # ── research brief (generated before planning) ────────────────────────
+    research_brief: dict                    # structured brief from RESEARCH_BRIEF_PROMPT
+
     # ── planning ──────────────────────────────────────────────────────────
     plan: dict                              # the research plan JSON
     pending_tasks: list[dict]               # tasks to dispatch in next fan-out
@@ -116,14 +126,67 @@ class ResearchState(TypedDict, total=False):
 # 2. GRAPH NODES — each receives (state, config) → partial state update
 # ═══════════════════════════════════════════════════════════════════════════════
 
+# ── Node 0: write_research_brief ──────────────────────────────────────────────
+
+def write_research_brief(state: ResearchState, config: RunnableConfig) -> dict:
+    """
+    Generate a structured research brief BEFORE planning.
+    The brief scopes the research: core question, sub-questions, entities, and
+    suggested agent count. This prevents the planner from over- or under-
+    decomposing the work.
+    """
+    query = state["query"]
+
+    cfg = config.get("configurable", {})
+    lead_model = cfg.get("lead_model", LEAD_MODEL)
+
+    print_step(
+        "📑 Generating Research Brief",
+        f"Scoping the research for: {query[:80]}...",
+    )
+
+    llm = get_llm(model=lead_model, temperature=0, max_tokens=2048)
+
+    response = llm.invoke([
+        ("system", "Tu es un expert en scoping de recherche. Retourne UNIQUEMENT du JSON valide."),
+        ("user", RESEARCH_BRIEF_PROMPT.format(query=query)),
+    ])
+
+    brief = extract_json(response.content)
+
+    if not brief:
+        brief = {
+            "research_topic": query[:100],
+            "core_question": query,
+            "sub_questions": [query],
+            "expected_output": "Rapport structuré",
+            "scope": "Général",
+            "key_entities": [],
+            "parallelizable": True,
+            "suggested_agent_count": 3,
+        }
+
+    n_sub = len(brief.get("sub_questions", []))
+    n_agents = brief.get("suggested_agent_count", 3)
+    print_step(
+        "Research Brief Ready",
+        f"Sub-questions: {n_sub} | Suggested agents: {n_agents}\n"
+        f"Topic: {brief.get('research_topic', 'N/A')}",
+        style="bold cyan",
+    )
+
+    return {"research_brief": brief}
+
+
 # ── Node 1: plan_research ─────────────────────────────────────────────────────
 
 def plan_research(state: ResearchState, config: RunnableConfig) -> dict:
     """
     Analyse la requête et crée un plan de recherche décomposé.
-    Détermine complexité, nombre de subagents, division du travail.
+    Uses the research brief to inform task decomposition.
     """
     query = state["query"]
+    brief = state.get("research_brief", {})
     memory: AgentMemory = state["memory"]
 
     # Configurable overrides via RunnableConfig
@@ -136,10 +199,26 @@ def plan_research(state: ResearchState, config: RunnableConfig) -> dict:
     llm = get_llm(model=lead_model, temperature=0, max_tokens=4096)
     complexity_hint = estimate_complexity(query)
 
+    # Build a brief section for the planning prompt
+    brief_section = ""
+    if brief:
+        import json as _json
+        brief_section = f"""
+## Research Brief (pré-analyse)
+```json
+{_json.dumps(brief, indent=2, ensure_ascii=False)}
+```
+Utilise ce brief pour guider ta décomposition. Le nombre de sous-agents suggéré est {brief.get('suggested_agent_count', 3)}.
+Les sous-questions identifiées sont :
+{chr(10).join(f'- {q}' for q in brief.get('sub_questions', []))}
+"""
+
     planning_prompt = f"""Analyse cette requête de recherche et crée un plan ULTRA-DÉTAILLÉ pour un rapport de 10+ pages.
 
 ## Requête utilisateur
 {query}
+
+{brief_section}
 
 ## Estimation de complexité (heuristique)
 {complexity_hint}
@@ -157,7 +236,7 @@ def plan_research(state: ResearchState, config: RunnableConfig) -> dict:
    - Un subagent pour les innovations et actualités 2025 (data centers, alliances, 5G)
    - Un subagent pour les documents internes Orange Maroc (si pertinent)
 
-4. Calibre le nombre de subagents :
+4. Calibre le nombre de subagents en utilisant le brief :
    - Simple → 2-3 subagents
    - Modéré → 4-6 subagents
    - Complexe → 7-{max_subs} subagents
@@ -395,6 +474,10 @@ def evaluate_results(state: ResearchState, config: RunnableConfig) -> dict:
 def synthesize_results(state: ResearchState, config: RunnableConfig) -> dict:
     """
     Lead agent synthétise tous les résultats en un rapport cohérent.
+    Uses multi-part synthesis to overcome DeepSeek's ~8K output token limit.
+    Part 1: Executive summary + Fibre + Postpaid + Prepaid
+    Part 2: 5G + Digital + Terminals + Network + Innovations
+    Part 3: Ratings table + SWOT + Gaps + Conclusions
     """
     query = state["query"]
     results = state.get("subagent_results", [])
@@ -402,10 +485,11 @@ def synthesize_results(state: ResearchState, config: RunnableConfig) -> dict:
     cfg = config.get("configurable", {})
     lead_model = cfg.get("lead_model", LEAD_MODEL)
 
-    print_step("📝 Synthesizing Results", f"Combining {len(results)} subagent reports...")
+    print_step("📝 Synthesizing Results", f"Combining {len(results)} subagent reports in 3 parts...")
 
-    llm = get_llm(model=lead_model, temperature=0, max_tokens=16384)
+    llm = get_llm(model=lead_model, temperature=0, max_tokens=8192)
 
+    # Build the subagent results text (shared across all parts)
     results_text = ""
     for r in results:
         task_id = r.get("task_id", "unknown")
@@ -419,43 +503,69 @@ def synthesize_results(state: ResearchState, config: RunnableConfig) -> dict:
             f"{'─' * 60}\n"
         )
 
-    synthesis_prompt = SYNTHESIS_PROMPT.format(
-        n_subagents=len(results),
+    # Helper to strip markdown code fences from LLM output
+    def clean_llm_output(raw: str) -> str:
+        raw = raw.strip()
+        if raw.startswith("```"):
+            lines = raw.split("\n")
+            if lines[0].startswith("```"):
+                lines = lines[1:]
+            if lines and lines[-1].strip() == "```":
+                lines = lines[:-1]
+            raw = "\n".join(lines)
+        return raw.strip()
+
+    # ── Part 1: Executive summary + Fibre + Postpaid + Prepaid ──────────
+    print_step("📝 Synthesis Part 1/3", "Executive summary + Fibre + Postpayé + Prépayé...")
+    prompt_p1 = SYNTHESIS_PROMPT_PART1.format(
+        subagent_results=results_text,
+    )
+    resp1 = llm.invoke([
+        ("system", LEAD_RESEARCHER_SYSTEM),
+        ("user", prompt_p1),
+    ])
+    part1 = clean_llm_output(resp1.content)
+
+    # ── Part 2: 5G + Digital + Terminals + Network + Innovations ────────
+    print_step("📝 Synthesis Part 2/3", "5G + Digital + Terminaux + Réseau + Innovations...")
+    prompt_p2 = SYNTHESIS_PROMPT_PART2.format(
+        subagent_results=results_text,
+    )
+    resp2 = llm.invoke([
+        ("system", LEAD_RESEARCHER_SYSTEM),
+        ("user", prompt_p2),
+    ])
+    part2 = clean_llm_output(resp2.content)
+
+    # ── Part 3: Ratings + SWOT + Gaps + Conclusions ─────────────────────
+    print_step("📝 Synthesis Part 3/3", "Notations ★ + SWOT + Conclusions + Recommandations...")
+    prompt_p3 = SYNTHESIS_PROMPT_PART3.format(
         subagent_results=results_text,
         original_query=query,
     )
-
-    response = llm.invoke([
+    resp3 = llm.invoke([
         ("system", LEAD_RESEARCHER_SYSTEM),
-        ("user", synthesis_prompt),
+        ("user", prompt_p3),
     ])
+    part3 = clean_llm_output(resp3.content)
 
-    raw = response.content.strip()
+    # ── Combine all parts ───────────────────────────────────────────────
+    full_report = part1 + "\n\n" + part2 + "\n\n" + part3
 
-    # Safety: if LLM wrapped output in ```markdown or ```, strip it
-    if raw.startswith("```"):
-        lines = raw.split("\n")
-        if lines[0].startswith("```"):
-            lines = lines[1:]
-        if lines and lines[-1].strip() == "```":
-            lines = lines[:-1]
-        raw = "\n".join(lines)
-
-    # Safety: if LLM returned JSON instead of Markdown, try to extract
-    if raw.startswith("{") or raw.startswith("["):
+    # Safety: if any part returned JSON instead of Markdown, try to extract
+    if full_report.startswith("{") or full_report.startswith("["):
         import json as _json
         try:
-            data = _json.loads(raw)
+            data = _json.loads(full_report)
             if isinstance(data, dict):
-                # Try known content keys
                 for key in ["report", "report_content", "content", "markdown"]:
                     if key in data and isinstance(data[key], str):
-                        raw = data[key]
+                        full_report = data[key]
                         break
         except _json.JSONDecodeError:
-            pass  # keep raw as-is
+            pass
 
-    return {"raw_report": raw}
+    return {"raw_report": full_report}
 
 
 # ── Node 5: add_citations_node ──────────────────────────────────────────────
@@ -513,6 +623,9 @@ def build_research_graph():
         START
           │
           ▼
+      write_research_brief
+          │
+          ▼
       plan_research
           │
           ▼
@@ -529,6 +642,7 @@ def build_research_graph():
     graph = StateGraph(ResearchState)
 
     # ── Register nodes ────────────────────────────────────────────────────
+    graph.add_node("write_research_brief", write_research_brief)
     graph.add_node("plan_research", plan_research)
     graph.add_node("fan_out_subagents", fan_out_subagents,
                    destinations=("run_subagent",))
@@ -538,7 +652,8 @@ def build_research_graph():
     graph.add_node("add_citations", add_citations_node)
 
     # ── Edges ─────────────────────────────────────────────────────────────
-    graph.add_edge(START, "plan_research")
+    graph.add_edge(START, "write_research_brief")
+    graph.add_edge("write_research_brief", "plan_research")
     graph.add_edge("plan_research", "fan_out_subagents")
 
     # Workers feed into evaluation
@@ -588,6 +703,7 @@ def run_research(
     # ── Initial state ─────────────────────────────────────────────────────
     initial_state: ResearchState = {
         "query": query,
+        "research_brief": {},
         "plan": {},
         "pending_tasks": [],
         "subagent_results": [],
@@ -619,7 +735,8 @@ def run_research(
         f"Model: {model_name} (DeepSeek)\n"
         f"Search: Tavily (premium) + DuckDuckGo (free)\n"
         f"Max loops: {max_l}\n"
-        f"Mode: ULTRA-DETAILED (10+ pages, star ratings ★)",
+        f"Mode: ULTRA-DETAILED (10+ pages, star ratings ★)\n"
+        f"Architecture: Think→Search→Compress + Research Brief",
         style="bold magenta",
     )
 
