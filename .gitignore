@@ -1,0 +1,29 @@
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.ipynb_checkpoints
+*.pyc
+deep_research_from_scratch.egg-info/
+
+# Virtual environments
+.venv
+venv/
+env/
+
+# IDE / Editor
+.vscode/
+.idea/
+
+# Build artifacts
+build/
+dist/
+
+# LangGraph
+.langgraph_api/
