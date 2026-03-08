@@ -231,7 +231,7 @@ def _try_wayback(url: str, max_chars: int) -> str | None:
 # ═════════════════════════════════════════════════════════════════════════════
 
 @tool
-def web_scraper(url: str, max_chars: int = 15000) -> str:
+def web_scraper(url: str, max_chars: int = 25000) -> str:
     """
     Fetch a web page and extract its main text content.
     Uses a real headless Chrome browser (Playwright) to bypass Cloudflare
@@ -240,7 +240,7 @@ def web_scraper(url: str, max_chars: int = 15000) -> str:
 
     Args:
         url: Full URL of the page to scrape (must start with http:// or https://).
-        max_chars: Maximum characters to return (default: 15000).
+        max_chars: Maximum characters to return (default: 25000).
     """
     if not url.startswith(("http://", "https://")):
         return "Error: URL must start with http:// or https://"

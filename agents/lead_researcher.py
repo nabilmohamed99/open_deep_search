@@ -136,7 +136,7 @@ def plan_research(state: ResearchState, config: RunnableConfig) -> dict:
     llm = get_llm(model=lead_model, temperature=0, max_tokens=4096)
     complexity_hint = estimate_complexity(query)
 
-    planning_prompt = f"""Analyse cette requête de recherche et crée un plan détaillé.
+    planning_prompt = f"""Analyse cette requête de recherche et crée un plan ULTRA-DÉTAILLÉ pour un rapport de 10+ pages.
 
 ## Requête utilisateur
 {query}
@@ -144,42 +144,49 @@ def plan_research(state: ResearchState, config: RunnableConfig) -> dict:
 ## Estimation de complexité (heuristique)
 {complexity_hint}
 
-## Instructions
-1. Évalue la vraie complexité de la requête (simple, moderate, complex)
-2. Décompose en sous-tâches parallélisables
-3. Pour chaque sous-tâche, spécifie :
-   - task_id: identifiant unique (ex: "web_1", "doc_1", "web_2")
-   - task_type: "web" ou "document"
-   - objective: objectif clair et spécifique
-   - search_queries: 2-4 requêtes initiales COURTES (2-5 mots chacune)
-   - output_format: format de sortie attendu
-   - tools_to_use: ["duckduckgo_search", "web_scraper"] pour web, ["document_retriever"] pour document
-   - boundaries: ce qu'il ne doit PAS chercher
+## Instructions CRITIQUES
+1. Évalue la complexité (simple, moderate, complex)
+2. Décompose en sous-tâches parallélisables — CHAQUE aspect doit avoir un subagent dédié
+3. Pour un benchmark télécom, tu DOIS avoir des subagents SÉPARÉS pour :
+   - Un subagent pour les offres FIBRE FTTH (prix, débits, conditions de CHAQUE opérateur)
+   - Un subagent pour les forfaits POSTPAYÉ / avec engagement (CHAQUE forfait de CHAQUE opérateur)
+   - Un subagent pour les offres PRÉPAYÉ (pass data, pass voix, recharges, cartes SIM)
+   - Un subagent pour les offres 5G spécifiques et les offres digitales (Yoxo, win by inwi)
+   - Un subagent pour les TERMINAUX et smartphones liés aux abonnements
+   - Un subagent pour les performances réseau (Speedtest, nPerf, Opensignal, parts de marché)
+   - Un subagent pour les innovations et actualités 2025 (data centers, alliances, 5G)
+   - Un subagent pour les documents internes Orange Maroc (si pertinent)
 
 4. Calibre le nombre de subagents :
-   - Simple → 1-2 subagents
-   - Modéré → 2-4 subagents
-   - Complexe → 4-{max_subs} subagents
+   - Simple → 2-3 subagents
+   - Modéré → 4-6 subagents
+   - Complexe → 7-{max_subs} subagents
 
-5. Assure une division CLAIRE du travail (pas de doublons !)
+5. CHAQUE subagent reçoit :
+   - task_id: identifiant unique (ex: "web_fibre", "web_prepaid", "web_postpaid")
+   - task_type: "web" ou "document"
+   - objective: objectif HYPER-SPÉCIFIQUE (pas "les offres" mais "TOUS les pass prépayés data/voix/mixtes d'inwi avec prix")
+   - search_queries: 3-5 requêtes variées et spécifiques
+   - tools_to_use: ["tavily_search", "duckduckgo_search", "web_scraper"] pour web
+   - boundaries: ce qu'il ne doit PAS chercher
 
 Retourne UNIQUEMENT un JSON valide :
 ```json
 {{
     "query_complexity": "simple|moderate|complex",
-    "strategy": "Description concise de la stratégie",
+    "strategy": "Description de la stratégie",
     "subtasks": [
         {{
-            "task_id": "web_1",
+            "task_id": "web_fibre",
             "task_type": "web",
-            "objective": "Objectif clair",
-            "search_queries": ["requête courte 1", "requête courte 2"],
-            "output_format": "structured findings",
-            "tools_to_use": ["duckduckgo_search", "web_scraper"],
+            "objective": "Objectif ULTRA-SPÉCIFIQUE et DÉTAILLÉ",
+            "search_queries": ["requête 1 claire", "requête 2 variée", "requête 3 angle différent"],
+            "output_format": "structured findings with tables",
+            "tools_to_use": ["tavily_search", "duckduckgo_search", "web_scraper"],
             "boundaries": "Ne pas chercher X, Y"
         }}
     ],
-    "expected_output": "Description du livrable final"
+    "expected_output": "Rapport de benchmark de 10+ pages avec tableaux, notations et comparaisons"
 }}
 ```
 """
@@ -397,7 +404,7 @@ def synthesize_results(state: ResearchState, config: RunnableConfig) -> dict:
 
     print_step("📝 Synthesizing Results", f"Combining {len(results)} subagent reports...")
 
-    llm = get_llm(model=lead_model, temperature=0, max_tokens=8192)
+    llm = get_llm(model=lead_model, temperature=0, max_tokens=16384)
 
     results_text = ""
     for r in results:
@@ -599,7 +606,7 @@ def run_research(
             "max_subagents": max_subagents or MAX_SUBAGENTS,
             "max_research_loops": max_loops or MAX_RESEARCH_LOOPS,
         },
-        "recursion_limit": 50,
+        "recursion_limit": 100,
     }
 
     model_name = lead_model or LEAD_MODEL
@@ -610,8 +617,9 @@ def run_research(
         f"Starting research...\n\n"
         f"Query: {query}\n"
         f"Model: {model_name} (DeepSeek)\n"
-        f"Search: DuckDuckGo (free)\n"
-        f"Max loops: {max_l}",
+        f"Search: Tavily (premium) + DuckDuckGo (free)\n"
+        f"Max loops: {max_l}\n"
+        f"Mode: ULTRA-DETAILED (10+ pages, star ratings ★)",
         style="bold magenta",
     )
 

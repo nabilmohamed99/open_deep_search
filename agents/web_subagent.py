@@ -30,7 +30,7 @@ def create_web_subagent(task_objective: str, search_queries: list[str]) -> dict:
     llm = get_llm(
         model=SUBAGENT_MODEL,
         temperature=0,
-        max_tokens=4096,
+        max_tokens=8192,
     )
 
     # Build the ReAct agent with web tools
@@ -47,44 +47,59 @@ def create_web_subagent(task_objective: str, search_queries: list[str]) -> dict:
 ## Requêtes de recherche initiales suggérées
 {chr(10).join(f'- {q}' for q in search_queries)}
 
-## INSTRUCTIONS CRITIQUES — LIS ATTENTIVEMENT
-Tu as {MAX_TOOL_CALLS_PER_SUBAGENT} appels d'outils maximum. UTILISE-EN AU MOINS 8-10.
+## INSTRUCTIONS CRITIQUES — TU ES LE MEILLEUR CHERCHEUR AU MONDE
+Tu as {MAX_TOOL_CALLS_PER_SUBAGENT} appels d'outils maximum. UTILISE-EN AU MOINS 15-20.
 
-### Phase 1 : Recherche Tavily PREMIUM (2-3 appels)
-1. Lance `tavily_search` EN PREMIER avec des requêtes claires (5-10 mots) — il retourne des résultats RICHES avec contenu extrait
-2. Tavily donne souvent assez de données pour répondre — lis attentivement les résultats
+### Phase 1 : Recherche Tavily PREMIUM (4-5 appels MINIMUM)
+1. Lance `tavily_search` avec ta première requête (5-10 mots, claire et spécifique)
+2. Lance une 2ème `tavily_search` avec une reformulation/angle différent
+3. Lance une 3ème `tavily_search` ciblant les PRIX et TARIFS spécifiquement
+4. Lance une 4ème `tavily_search` pour les offres PRÉPAYÉES si pertinent
+5. OPTIONNEL: 5ème `tavily_search` en anglais ou avec des synonymes
 
-### Phase 2 : Complément DuckDuckGo (2-3 appels)
-3. Lance `duckduckgo_search` avec des requêtes COURTES (2-4 mots) pour compléter
-4. Lance `duckduckgo_news_search` pour les actualités récentes
-5. Si aucun résultat → reformule (synonymes, français ET anglais)
+### Phase 2 : Complément DuckDuckGo (3-4 appels)
+6. Lance `duckduckgo_search` avec des requêtes COURTES (2-4 mots)
+7. Lance `duckduckgo_news_search` pour les actualités récentes
+8. Reformule et relance si besoin
 
-### Phase 3 : Scraping ciblé (2-3 appels)
-6. Scrape les 2-3 URLs les PLUS prometteuses avec `web_scraper`
-7. Si un site timeout → passe au suivant, ne perds pas de temps
-8. Si sites officiels inaccessibles → cherche sur les alternatives :
-   - Sites de presse : medias24.com, challenge.ma, leseco.ma, telquel.ma
-   - Comparatifs : forfait.ma
-   - Forums : forum.bladi.net
+### Phase 3 : Scraping AGRESSIF (3-5 appels)
+9. Scrape les 3-5 URLs les PLUS pertinentes avec `web_scraper`
+10. Cible en priorité les PAGES PRODUITS et PAGES TARIFS
+11. Si un site timeout → passe au suivant immédiatement
+12. Si sites officiels inaccessibles → scrape les alternatives :
+    - medias24.com, challenge.ma, tic-maroc.com, telquel.ma
+    - concli.com, allosupport.ma, mybestsim.com, duga.ma
+    - yoxo.ma (forfaits digitaux Orange)
+    - boutique.orange.ma, inwi.ma/fr/particuliers
 
-### Phase 4 : Affinage (2-3 appels)
-9. Si tu manques encore de détails, relance Tavily et DuckDuckGo avec des reformulations
-10. Essaie en français ET en anglais
-11. Cherche des synonymes ("tarif" au lieu de "prix", "abonnement" au lieu de "forfait")
+### Phase 4 : Affinage et complétude (3-5 appels)
+13. Relance Tavily/DuckDuckGo sur ce qui MANQUE encore
+14. Cherche spécifiquement : "prépayé", "recharge", "pass data", "sans engagement"
+15. Essaie en français ET en anglais
+16. Cherche sur forums : "bladi.net", "forum maroc telecom"
+
+## CE QUE TU DOIS TROUVER (checklist)
+✅ CHAQUE offre avec son nom exact
+✅ CHAQUE prix en DH (TTC)
+✅ Contenu de chaque offre : Go de data, heures d'appels, SMS
+✅ Type : prépayé OU postpayé (OBLIGATOIRE)
+✅ Extras : WhatsApp inclus, roaming, streaming
+✅ Conditions : engagement, frais d'activation, FUP (fair use policy)
+✅ Offres spéciales / promotions en cours
 
 ## RÈGLES ABSOLUES
-- `tavily_search` est ton arme PRINCIPALE — résultats riches avec contenu extrait
-- `duckduckgo_search` en COMPLÉMENT (requêtes COURTES : 2-4 mots MAX)
-- Les SNIPPETS des résultats de recherche (Tavily ou DuckDuckGo) SONT des données VALIDES — un prix vu dans un snippet EST fiable
-- Si `web_scraper` timeout sur un site → PASSE AU SUIVANT, ne perds pas de temps
-- Tu DOIS trouver des chiffres concrets (prix en DH, débits en Mbps, noms de forfaits)
-- N'INVENTE JAMAIS de données. Si tu ne trouves pas un prix, dis-le clairement.
+- `tavily_search` est ton arme PRINCIPALE — 4 à 5 appels MINIMUM
+- `duckduckgo_search` en COMPLÉMENT (requêtes COURTES)
+- `web_scraper` pour extraire les DÉTAILS des pages web (3-5 pages)
+- Un prix vu dans un snippet Tavily ou DuckDuckGo EST FIABLE → utilise-le
+- Si `web_scraper` timeout → PASSE AU SUIVANT immédiatement
+- N'INVENTE JAMAIS de données. Si pas trouvé, dis-le.
+- DISTINGUE toujours prépayé vs postpayé
 
-## Format de sortie
-Termine en fournissant tes résultats sous cette forme JSON :
+## Format de sortie JSON
 ```json
 {{
-    "findings": "Tes découvertes DÉTAILLÉES avec tous les prix/chiffres/noms trouvés",
+    "findings": "Tes découvertes ULTRA-DÉTAILLÉES avec CHAQUE offre, CHAQUE prix, type prépayé/postpayé",
     "sources": [{{"title": "Titre", "url": "https://...", "snippet": "Extrait pertinent"}}],
     "confidence": 0.85,
     "gaps": "Ce que tu n'as PAS trouvé malgré tes recherches"

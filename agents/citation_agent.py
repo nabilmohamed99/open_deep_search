@@ -25,7 +25,7 @@ def add_citations(report: str, sources: list[dict]) -> str:
     llm = get_llm(
         model=LEAD_MODEL,
         temperature=0,
-        max_tokens=8192,
+        max_tokens=16384,
     )
 
     # Format sources for the citation agent

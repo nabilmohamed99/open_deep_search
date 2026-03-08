@@ -26,8 +26,8 @@ BANNER = """
 ╔══════════════════════════════════════════════════════════════╗
 ║          🔬  Deep Research Agent — Orange Maroc  🔬          ║
 ║                                                              ║
-║   Multi-agent system • DeepSeek AI • DuckDuckGo Search      ║
-║   Web + Documents • Parallel subagents • Iterative loop     ║
+║   Multi-agent system • DeepSeek AI • Tavily + DuckDuckGo   ║
+║   Web + Documents • Parallel subagents • 10+ pages output  ║
 ╚══════════════════════════════════════════════════════════════╝
 """
 

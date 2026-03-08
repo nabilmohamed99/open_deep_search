@@ -26,7 +26,7 @@ def _get_tavily_client():
 
 
 @tool
-def tavily_search(query: str, max_results: int = 8) -> str:
+def tavily_search(query: str, max_results: int = 10) -> str:
     """
     Search the web using Tavily API (premium). Returns rich results
     with extracted page content — much better than simple snippets.
@@ -34,7 +34,7 @@ def tavily_search(query: str, max_results: int = 8) -> str:
 
     Args:
         query: Clear, descriptive search query (5-10 words).
-        max_results: Number of results to return (default: 8).
+        max_results: Number of results to return (default: 10).
     """
     try:
         client = _get_tavily_client()
@@ -47,7 +47,7 @@ def tavily_search(query: str, max_results: int = 8) -> str:
             max_results=max_results,
             search_depth="advanced",
             include_answer=True,
-            include_raw_content=False,
+            include_raw_content=True,
         )
 
         output_parts = []
@@ -59,17 +59,20 @@ def tavily_search(query: str, max_results: int = 8) -> str:
                 f"**📋 Tavily AI Summary:**\n{answer}\n"
             )
 
-        # Format each result
+        # Format each result with MORE content
         results = response.get("results", [])
         for i, r in enumerate(results, 1):
             title = r.get("title", "No title")
             url = r.get("url", "N/A")
             content = r.get("content", "No content")
+            raw_content = r.get("raw_content", "")
             score = r.get("score", 0)
+            # Use raw_content if available and longer
+            best_content = raw_content if raw_content and len(raw_content) > len(content) else content
             output_parts.append(
                 f"**[{i}] {title}** (score: {score:.2f})\n"
                 f"URL: {url}\n"
-                f"Content: {content[:800]}\n"
+                f"Content: {best_content[:2000]}\n"
             )
 
         if not output_parts:
