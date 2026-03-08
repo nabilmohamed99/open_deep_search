@@ -4,25 +4,30 @@
 This module provides search and content processing utilities for the research agent,
 including web search capabilities and content summarization tools.
 """
-
+import os
 from pathlib import Path
 from datetime import datetime
 from typing_extensions import Annotated, List, Literal
 
-from langchain.chat_models import init_chat_model 
+from langchain.chat_models import init_chat_model
 from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool, InjectedToolArg
 from tavily import TavilyClient
 
-from deep_research_from_scratch.state_research import Summary
-from deep_research_from_scratch.prompts import summarize_webpage_prompt
+from src.deep_research_from_scratch.state_research import Summary
+from src.deep_research_from_scratch.prompts import summarize_webpage_prompt
 
 # ===== UTILITY FUNCTIONS =====
 
 def get_today_str() -> str:
     """Get current date in a human-readable format."""
-    return datetime.now().strftime("%a %b %-d, %Y")
+    # Platform-agnostic way to format the day; %-d is not supported on Windows
+    now = datetime.now()
+    if now.day < 10:
+        return now.strftime("%a %b  %d, %Y").replace('  ', ' ')
+    else:
+        return now.strftime("%a %b %d, %Y")
 
 def get_current_dir() -> Path:
     """Get the current directory of the module.
@@ -39,16 +44,16 @@ def get_current_dir() -> Path:
 
 # ===== CONFIGURATION =====
 
-summarization_model = init_chat_model(model="openai:gpt-4.1-mini")
-tavily_client = TavilyClient()
+summarization_model = init_chat_model(model="deepseek:deepseek-chat")
+tavily_client = TavilyClient(api_key=os.environ.get("TAVILY_API_KEY"))
 
 # ===== SEARCH FUNCTIONS =====
 
 def tavily_search_multiple(
-    search_queries: List[str], 
-    max_results: int = 3, 
-    topic: Literal["general", "news", "finance"] = "general", 
-    include_raw_content: bool = True, 
+    search_queries: List[str],
+    max_results: int = 3,
+    topic: Literal["general", "news", "finance"] = "general",
+    include_raw_content: bool = True,
 ) -> List[dict]:
     """Perform search using Tavily API for multiple queries.
 
@@ -91,7 +96,7 @@ def summarize_webpage_content(webpage_content: str) -> str:
         # Generate summary
         summary = structured_model.invoke([
             HumanMessage(content=summarize_webpage_prompt.format(
-                webpage_content=webpage_content, 
+                webpage_content=webpage_content,
                 date=get_today_str()
             ))
         ])
