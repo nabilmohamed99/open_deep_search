@@ -35,14 +35,14 @@ CHUNK_SIZE = int(os.getenv("CHUNK_SIZE", "1000"))
 CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", "200"))
 
 # ─── Agent Settings ─────────────────────────────────────────────────────────
-MAX_SUBAGENTS = int(os.getenv("MAX_SUBAGENTS", "8"))
-MAX_TOOL_CALLS_PER_SUBAGENT = int(os.getenv("MAX_TOOL_CALLS_PER_SUBAGENT", "25"))
-MAX_RESEARCH_LOOPS = int(os.getenv("MAX_RESEARCH_LOOPS", "3"))
-SEARCH_MAX_RESULTS = int(os.getenv("SEARCH_MAX_RESULTS", "10"))
+MAX_SUBAGENTS = int(os.getenv("MAX_SUBAGENTS", "10"))
+MAX_TOOL_CALLS_PER_SUBAGENT = int(os.getenv("MAX_TOOL_CALLS_PER_SUBAGENT", "40"))
+MAX_RESEARCH_LOOPS = int(os.getenv("MAX_RESEARCH_LOOPS", "4"))
+SEARCH_MAX_RESULTS = int(os.getenv("SEARCH_MAX_RESULTS", "15"))
 
 
 # ─── Helper to build LLM ────────────────────────────────────────────────────
-def get_llm(model: str | None = None, temperature: float = 0, max_tokens: int = 4096):
+def get_llm(model: str | None = None, temperature: float = 0, max_tokens: int = 8192):
     """
     Build a ChatOpenAI instance pointing at the DeepSeek API.
     DeepSeek is fully OpenAI-compatible so we reuse langchain-openai.
