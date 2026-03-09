@@ -1,5 +1,4 @@
-# 🔬 Deep Research Agent — Orange Maroc
-
+# 🔬 Deep Research Agent 
 Multi-agent deep research system inspired by [Anthropic's multi-agent research architecture](https://www.anthropic.com/engineering/multi-agent-research-system).
 
 Built with **LangChain + LangGraph** — uses **DeepSeek** models (OpenAI-compatible, very affordable) and **DuckDuckGo** (100% free, no API key) to perform complex research across **web** and **internal documents** simultaneously.
